@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { ChevronDown, Loader2, Printer, X } from "lucide-react";
+
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import { downloadPdf } from "@/lib/download";
@@ -35,15 +36,15 @@ export function SupplierBills({
 }: {
   ownerId: string;
   expenses: SupplierExpense[];
-  onMarkPaid: (e: SupplierExpense) => void;
+  onMarkPaid: (ids: string[]) => void;
 }) {
   const { profile } = useAuth();
   const topRef = useRef<HTMLDivElement>(null);
   const [directory, setDirectory] = useState<string[]>([]);
   const [openSupplier, setOpenSupplier] = useState<string | null>(null);
-  const [page, setPage] = useState(0);
+  const [billTab, setBillTab] = useState<"unpaid" | "paid">("unpaid");
+  const [paying, setPaying] = useState(false);
   const [showPrint, setShowPrint] = useState(false);
-  const PAGE_SIZE = 50;
 
   useEffect(() => {
     if (!ownerId) return;
@@ -55,31 +56,22 @@ export function SupplierBills({
     a.localeCompare(b, undefined, { sensitivity: "base" }),
   );
 
-  const supplierExpenses = openSupplier
-    ? expenses.filter((e) => (e.supplier_name ?? "").trim().toLowerCase() === openSupplier.trim().toLowerCase())
-    : [];
-
-  const records = supplierExpenses.slice().sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const spent = records.reduce((s, e) => s + Number(e.amount), 0);
-  const owed = Math.max(
-    0,
-    records.reduce((s, e) => (e.is_paid === false ? s + Number(e.amount) : s), 0),
-  );
-  const pages = Math.max(1, Math.ceil(records.length / PAGE_SIZE));
-  const safePage = Math.min(page, pages - 1);
-  const visible = records.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
-
-  const goPage = (next: number) => {
-    setPage(next);
-    topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
-
   const whenOf = (iso: string) =>
     new Date(iso).toLocaleString("en-GB", {
       day: "numeric", month: "short", year: "numeric",
       hour: "2-digit", minute: "2-digit", hour12: true,
       timeZone: "America/Port_of_Spain",
     });
+
+  // For the open supplier
+  const supplierExpenses = openSupplier
+    ? expenses.filter((e) => (e.supplier_name ?? "").trim().toLowerCase() === openSupplier.trim().toLowerCase())
+    : [];
+  const records = supplierExpenses.slice().sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const spent = records.reduce((s, e) => s + Number(e.amount), 0);
+  const unpaidRecords = records.filter((e) => e.is_paid === false && !((e.description ?? "").startsWith("Reverted Stock Expense")));
+  const paidRecords = records.filter((e) => e.is_paid !== false || (e.description ?? "").startsWith("Reverted Stock Expense"));
+  const totalOwed = unpaidRecords.reduce((s, e) => s + Number(e.amount), 0);
 
   const statementRows = records.map((e) => ({
     when: whenOf(e.created_at),
@@ -88,6 +80,14 @@ export function SupplierBills({
     paid: e.is_paid !== false,
     reverted: (e.description ?? "").startsWith("Reverted Stock Expense"),
   }));
+
+  const handlePayAll = async () => {
+    if (!openSupplier || unpaidRecords.length === 0) return;
+    setPaying(true);
+    const ids = unpaidRecords.map((e) => e.id);
+    onMarkPaid(ids);
+    setPaying(false);
+  };
 
   return (
     <div ref={topRef} className="space-y-2">
@@ -100,16 +100,17 @@ export function SupplierBills({
           );
           const nameOwed = Math.max(
             0,
-            bills.reduce((s, e) => (e.is_paid === false ? s + Number(e.amount) : s), 0),
+            bills.reduce((s, e) => (e.is_paid === false && !(e.description ?? "").startsWith("Reverted") ? s + Number(e.amount) : s), 0),
           );
           const open = openSupplier?.toLowerCase() === name.toLowerCase();
           return (
             <div key={name} className="rounded-2xl border border-border overflow-hidden">
+              {/* Supplier header row */}
               <button
                 type="button"
                 onClick={() => {
                   setShowPrint(false);
-                  setPage(0);
+                  setBillTab("unpaid");
                   setOpenSupplier((cur) => (cur?.toLowerCase() === name.toLowerCase() ? null : name));
                 }}
                 className="w-full px-4 py-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-left"
@@ -129,55 +130,103 @@ export function SupplierBills({
                   {nameOwed > 0 ? `$${fmt(nameOwed)} owed` : "Paid up"}
                 </span>
               </button>
+
               {open && (
-                <div className="border-t border-border px-4 py-3 space-y-3">
-                  <div className="flex items-center justify-end">
-                    <button
-                      type="button"
-                      onClick={() => setShowPrint(true)}
-                      disabled={records.length === 0}
-                      className="h-8 px-3 rounded-xl text-[11px] font-black uppercase flex items-center gap-1 disabled:opacity-40"
-                      style={{ background: "var(--gradient-hero)", color: "var(--primary-foreground)" }}
-                    >
-                      <Printer className="h-3.5 w-3.5" /> Print
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
+                <div className="border-t border-border space-y-0">
+                  {/* Totals row */}
+                  <div className="px-4 pt-3 pb-2 grid grid-cols-3 gap-2">
                     <div className="rounded-xl bg-muted px-3 py-2">
-                      <p className="text-[10px] font-black uppercase text-muted-foreground">Total spent</p>
-                      <p className="text-lg font-black">${fmt(spent)}</p>
+                      <p className="text-[10px] font-black uppercase text-muted-foreground">Total Purchased</p>
+                      <p className="text-base font-black">${fmt(spent)}</p>
                     </div>
                     <div className="rounded-xl bg-muted px-3 py-2">
-                      <p className="text-[10px] font-black uppercase text-muted-foreground">Total owed</p>
-                      <p className="text-lg font-black text-red-700">${fmt(owed)}</p>
+                      <p className="text-[10px] font-black uppercase text-muted-foreground">Total Paid</p>
+                      <p className="text-base font-black text-green-700">${fmt(spent - totalOwed)}</p>
+                    </div>
+                    <div className="rounded-xl bg-muted px-3 py-2">
+                      <p className="text-[10px] font-black uppercase text-muted-foreground">Balance Owed</p>
+                      <p className="text-base font-black text-red-700">${fmt(totalOwed)}</p>
                     </div>
                   </div>
-                  {records.length === 0 ? (
-                    <p className="text-center text-sm text-muted-foreground py-4">No purchases for this supplier yet.</p>
+
+                  {/* Pay button — only when there's a balance */}
+                  {totalOwed > 0 && (
+                    <div className="px-4 pb-3">
+                      <button
+                        type="button"
+                        disabled={paying}
+                        onClick={handlePayAll}
+                        className="w-full h-11 rounded-2xl font-black text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition disabled:opacity-50"
+                        style={{ background: "var(--gradient-hero)", color: "var(--primary-foreground)" }}
+                      >
+                        {paying ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <>✓ Pay ${fmt(totalOwed)}</>
+                        )}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Unpaid / Paid sub-tabs */}
+                  <div className="px-4 pb-2">
+                    <div className="flex gap-1 rounded-xl p-1" style={{ background: "var(--muted)" }}>
+                      <button
+                        type="button"
+                        onClick={() => setBillTab("unpaid")}
+                        className={`flex-1 py-1.5 rounded-lg text-xs font-black transition ${billTab === "unpaid" ? "text-primary-foreground" : "text-muted-foreground"}`}
+                        style={billTab === "unpaid" ? { background: "var(--gradient-hero)" } : {}}
+                      >
+                        Unpaid ({unpaidRecords.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBillTab("paid")}
+                        className={`flex-1 py-1.5 rounded-lg text-xs font-black transition ${billTab === "paid" ? "text-primary-foreground" : "text-muted-foreground"}`}
+                        style={billTab === "paid" ? { background: "var(--gradient-hero)" } : {}}
+                      >
+                        Paid ({paidRecords.length})
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Bill rows */}
+                  {(billTab === "unpaid" ? unpaidRecords : paidRecords).length === 0 ? (
+                    <p className="text-center text-xs text-muted-foreground py-4 pb-5">
+                      {billTab === "unpaid" ? "No unpaid purchases." : "No paid purchases yet."}
+                    </p>
                   ) : (
-                    <div className="rounded-2xl border border-border divide-y divide-border/50">
-                      {visible.map((e) => {
+                    <div className="divide-y divide-border/50">
+                      {(billTab === "unpaid" ? unpaidRecords : paidRecords).map((e) => {
                         const reverted = (e.description ?? "").startsWith("Reverted Stock Expense");
-                        const unpaid = e.is_paid === false && !reverted;
+                        const descLines = (e.description ?? "").split("\n").filter((l) => !l.startsWith("Supplier:") && l.trim());
+                        const title = descLines[0] ?? "Purchase";
+                        const itemLines = descLines.slice(1);
                         return (
-                          <div key={e.id} className="px-4 py-3 flex items-center justify-between gap-3">
-                            <div className="min-w-0">
-                              <div className="text-xs text-muted-foreground">{whenOf(e.created_at)}</div>
-                              <div className="text-sm font-black">${fmt(Number(e.amount))}</div>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <span className={`h-8 px-3 rounded-xl text-[11px] font-black uppercase flex items-center ${reverted ? "bg-muted text-muted-foreground" : unpaid ? "bg-red-500/15 text-red-700" : "bg-green-500/15 text-green-700"}`}>
-                                {reverted ? "Revert" : unpaid ? "Unpaid" : "Paid"}
-                              </span>
-                              {unpaid && Number(e.amount) > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => onMarkPaid(e)}
-                                  className="h-8 px-3 rounded-xl text-[11px] font-black uppercase"
-                                  style={{ background: "var(--gradient-hero)", color: "var(--primary-foreground)" }}
-                                >
-                                  Mark paid
-                                </button>
+                          <div key={e.id} className="px-4 py-3">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs text-muted-foreground">{whenOf(e.created_at)}</div>
+                                <div className="text-sm font-black mt-0.5">${fmt(Number(e.amount))}</div>
+                                {itemLines.length > 0 && (
+                                  <div className="mt-1 space-y-0.5">
+                                    {itemLines.map((line, li) => {
+                                      const eqIdx = line.lastIndexOf(" = ");
+                                      const left = eqIdx !== -1 ? line.slice(0, eqIdx).trim() : line.trim();
+                                      const right = eqIdx !== -1 ? line.slice(eqIdx + 3).trim() : null;
+                                      if (!left || left.startsWith("[Cashier:")) return null;
+                                      return (
+                                        <div key={li} className="flex items-center justify-between gap-2">
+                                          <span className="text-xs text-muted-foreground flex-1 truncate">{left}</span>
+                                          {right && <span className="text-xs font-black shrink-0 text-foreground">{right}</span>}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                              {reverted && (
+                                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-muted text-muted-foreground shrink-0">Revert</span>
                               )}
                             </div>
                           </div>
@@ -185,13 +234,19 @@ export function SupplierBills({
                       })}
                     </div>
                   )}
-                  {records.length > PAGE_SIZE && (
-                    <div className="flex items-center justify-between">
-                      <button type="button" disabled={safePage === 0} onClick={() => goPage(safePage - 1)} className="h-9 px-3 rounded-xl text-xs font-black bg-muted disabled:opacity-40">Prev</button>
-                      <span className="text-xs font-bold text-muted-foreground">{safePage + 1} / {pages}</span>
-                      <button type="button" disabled={safePage >= pages - 1} onClick={() => goPage(safePage + 1)} className="h-9 px-3 rounded-xl text-xs font-black bg-muted disabled:opacity-40">Next</button>
-                    </div>
-                  )}
+
+                  {/* Print button */}
+                  <div className="px-4 py-3 border-t border-border flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setShowPrint(true)}
+                      disabled={records.length === 0}
+                      className="h-8 px-3 rounded-xl text-[11px] font-black uppercase flex items-center gap-1 disabled:opacity-40"
+                      style={{ background: "var(--gradient-hero)", color: "var(--primary-foreground)" }}
+                    >
+                      <Printer className="h-3.5 w-3.5" /> Statement
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -205,7 +260,7 @@ export function SupplierBills({
           supplier={openSupplier}
           yearLabel="All years"
           spent={spent}
-          owed={owed}
+          owed={totalOwed}
           rows={statementRows}
           onClose={() => setShowPrint(false)}
         />

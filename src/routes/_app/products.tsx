@@ -740,6 +740,8 @@ function BulkEditModal({ items, ownerId, storeCategories, onClose, onSaved, seed
   });
   const [busy, setBusy] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
+  const [showItemPicker, setShowItemPicker] = useState(false);
+  const [pickerSelected, setPickerSelected] = useState<Set<string>>(new Set());
   const backToEdit = (e: React.SyntheticEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -1176,9 +1178,19 @@ function BulkEditModal({ items, ownerId, storeCategories, onClose, onSaved, seed
             <ListChecks className="h-5 w-5" style={{ color: "var(--primary)" }} />
             <span className="text-lg font-black">Bulk Edit Stock</span>
           </div>
-          <button onClick={onClose} className="h-10 px-5 rounded-xl font-black text-sm flex items-center gap-2 bg-muted hover:bg-muted/80 transition active:scale-95">
-            <X className="h-4 w-4" /> Exit
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => { setPickerSelected(new Set()); setShowItemPicker(true); }}
+              className="h-10 px-4 rounded-xl font-black text-sm flex items-center gap-2 text-primary-foreground transition active:scale-95"
+              style={{ background: "var(--gradient-hero)" }}
+            >
+              + Add Items
+            </button>
+            <button onClick={onClose} className="h-10 px-5 rounded-xl font-black text-sm flex items-center gap-2 bg-muted hover:bg-muted/80 transition active:scale-95">
+              <X className="h-4 w-4" /> Exit
+            </button>
+          </div>
         </div>
 
         {/* Save bar — top */}
@@ -1710,6 +1722,85 @@ function BulkEditModal({ items, ownerId, storeCategories, onClose, onSaved, seed
         }}
       />
     )}
+
+    {/* ── Add Items picker ── */}
+    {showItemPicker && (
+      <div className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-black/70" onClick={() => setShowItemPicker(false)}>
+        <div
+          className="w-full max-w-sm max-h-[80dvh] rounded-3xl border border-border flex flex-col overflow-hidden"
+          style={{ background: "var(--gradient-card)" }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-border shrink-0">
+            <h2 className="font-black text-lg">Add Items</h2>
+            <button type="button" onClick={() => setShowItemPicker(false)} className="h-8 w-8 rounded-full flex items-center justify-center bg-muted">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto divide-y divide-border/50">
+            {items.filter((p) => {
+              const v = parseInt(newQtys[p.id] ?? "", 10);
+              return isNaN(v) || v === 0;
+            }).length === 0 ? (
+              <p className="text-center text-sm text-muted-foreground py-8">All items are already in this order.</p>
+            ) : (
+              items
+                .filter((p) => { const v = parseInt(newQtys[p.id] ?? "", 10); return isNaN(v) || v === 0; })
+                .map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setPickerSelected((s) => {
+                      const n = new Set(s);
+                      n.has(p.id) ? n.delete(p.id) : n.add(p.id);
+                      return n;
+                    })}
+                    className="w-full px-4 py-3 flex items-center gap-3 text-left active:bg-muted/40 transition"
+                  >
+                    <div
+                      className="h-5 w-5 rounded border-2 shrink-0 flex items-center justify-center transition"
+                      style={pickerSelected.has(p.id)
+                        ? { background: "var(--primary)", borderColor: "var(--primary)" }
+                        : { borderColor: "var(--border)" }}
+                    >
+                      {pickerSelected.has(p.id) && (
+                        <svg viewBox="0 0 12 12" className="h-3 w-3 text-primary-foreground" fill="none" stroke="currentColor" strokeWidth="2.5">
+                          <polyline points="1.5 6 4.5 9 10.5 3" />
+                        </svg>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-black truncate">{p.name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        Cost ${(p.cost_price ?? 0).toFixed(2)} · Sell ${(p.price ?? 0).toFixed(2)}
+                      </div>
+                    </div>
+                  </button>
+                ))
+            )}
+          </div>
+          <div className="px-5 py-4 border-t border-border shrink-0">
+            <button
+              type="button"
+              disabled={pickerSelected.size === 0}
+              onClick={() => {
+                // Add selected items to newQtys with qty 1 so they appear in the table
+                setNewQtys((prev) => {
+                  const next = { ...prev };
+                  pickerSelected.forEach((id) => { next[id] = "1"; });
+                  return next;
+                });
+                setShowItemPicker(false);
+              }}
+              className="w-full h-12 rounded-2xl font-black text-sm text-primary-foreground disabled:opacity-40 flex items-center justify-center gap-2 transition active:scale-95"
+              style={{ background: "var(--gradient-hero)" }}
+            >
+              Add {pickerSelected.size > 0 ? `${pickerSelected.size} Item${pickerSelected.size !== 1 ? "s" : ""}` : "Items"}
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
     </>
   );
 }
@@ -1744,6 +1835,22 @@ export default function ProductsPage() {
   const [poListOpen, setPoListOpen] = useState(false);
   const [poLoading, setPoLoading] = useState(false);
   const [poTemplates, setPoTemplates] = useState<PurchaseOrderTemplate[]>([]);
+
+  // ── Detect wallet "Use template" navigation ─────────────────────────────────
+  useEffect(() => {
+    if (window.location.hash !== "#po-use") return;
+    window.history.replaceState(null, "", window.location.pathname);
+    const ownerKey = ownerIdForQuery;
+    const raw = localStorage.getItem(`pospro-po-seed-${ownerKey}`);
+    if (!raw) return;
+    try {
+      const seed = JSON.parse(raw) as { lines: PurchaseOrderLine[]; supplierName: string };
+      localStorage.removeItem(`pospro-po-seed-${ownerKey}`);
+      setBulkSeed(seed);
+      setShowBulkEdit(true);
+    } catch { /* ignore */ }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Preload product images so the grid renders instantly and works offline
   useImageCache(items.map((p) => productImageUrl(p.image_url)));
 

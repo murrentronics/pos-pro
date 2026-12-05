@@ -97,7 +97,7 @@ function CalendarPopover({ value, onChange, minDate, maxDate, label }: {
             <CalendarIcon className="h-4 w-4 text-slate-800 shrink-0" />
           </button>
         </PopoverTrigger>
-        <PopoverContent className="w-auto p-0 z-50" align="start" sideOffset={4}>
+        <PopoverContent className="w-[320px] p-0 z-50" align="start" sideOffset={4}>
           <Calendar mode="single" selected={selected}
             onSelect={(day) => { if (day) { onChange(dateToIso(day)); setOpen(false); } }}
             defaultMonth={selected}

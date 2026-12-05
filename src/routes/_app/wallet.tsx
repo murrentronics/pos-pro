@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, useCallback, useRef } from "react";
+import { listPurchaseOrders, type PurchaseOrderTemplate } from "@/lib/purchaseOrders";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/lib/auth";
 import { useChain } from "@/lib/ChainContext";
@@ -9,7 +10,7 @@ import {
   Wallet as WalletIcon, Receipt, ChevronLeft, ChevronRight,
   ArrowDownLeft, RotateCcw, Loader2, FileText, Download, X,
   TrendingUp, TrendingDown, DollarSign, ChevronDown,
-  BarChart3, List, Trash2, Pencil, Printer,
+  BarChart3, List, Trash2, Pencil, Printer, ClipboardList,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -2001,7 +2002,11 @@ function NumPad({
 // ─── Financials Tab ───────────────────────────────────────────────────────────
 function FinancialsTab({ ownerId, ownerWalletBalance, totalIncome, onDataChange, barSessionStart, barClosedAt }: { ownerId: string; ownerWalletBalance: number; totalIncome: number; onDataChange?: () => void; barSessionStart?: string | null; barClosedAt?: string | null }) {
   const [expenses, setExpenses] = useState<OwnerExpense[]>([]);
-  const [expenseView, setExpenseView] = useState<"history" | "suppliers">("history");
+  const [expenseView, setExpenseView] = useState<"history" | "suppliers" | "templates">("history");
+  const [poTemplates, setPoTemplates] = useState<PurchaseOrderTemplate[]>([]);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
+  const [openTemplate, setOpenTemplate] = useState<string | null>(null);
+  const [productNames, setProductNames] = useState<Record<string, string>>({});
   const [monthlyIncome, setMonthlyIncome] = useState<Record<string, number>>({});
   const [loadingData, setLoadingData] = useState(true);
   const [downloadingMonth, setDownloadingMonth] = useState<string | null>(null);
@@ -2019,6 +2024,25 @@ function FinancialsTab({ ownerId, ownerWalletBalance, totalIncome, onDataChange,
   const [pendingExpenseDate, setPendingExpenseDate] = useState("");
 
   const barIsOpen = !!barSessionStart && !barClosedAt;
+
+  const navToProducts = useNavigate();
+
+  // Load templates when switching to that tab
+  useEffect(() => {
+    if (expenseView !== "templates") return;
+    setLoadingTemplates(true);
+    Promise.all([
+      listPurchaseOrders(ownerId),
+      supabase.from("products").select("id, name").eq("owner_id", ownerId),
+    ]).then(([tmpls, { data: prods }]) => {
+      setPoTemplates(tmpls);
+      const map: Record<string, string> = {};
+      (prods ?? []).forEach((p: { id: string; name: string }) => { map[p.id] = p.name; });
+      setProductNames(map);
+    }).catch(() => {
+      setPoTemplates([]);
+    }).finally(() => setLoadingTemplates(false));
+  }, [expenseView, ownerId]);
 
   // Sessions from bar_sessions table for the picker
   const [availableSessions, setAvailableSessions] = useState<{ id: string; session_start: string; session_end: string | null }[]>([]);
@@ -2099,11 +2123,12 @@ function FinancialsTab({ ownerId, ownerWalletBalance, totalIncome, onDataChange,
   // Accordion
   const [openMonth, setOpenMonth] = useState<string | null>(null);
 
-  const markExpensePaid = async (e: { id: string; supplier_name?: string | null }) => {
-    const { error } = await supabase.from("owner_expenses").update({ is_paid: true }).eq("id", e.id);
+  const markExpensePaid = async (ids: string[]) => {
+    if (!ids.length) return;
+    const { error } = await supabase.from("owner_expenses").update({ is_paid: true }).in("id", ids);
     if (error) { toast.error(error.message); return; }
-    setExpenses((prev) => prev.map((row) => (row.id === e.id ? { ...row, is_paid: true } : row)));
-    toast.success(`${e.supplier_name || "Supplier"} marked paid`);
+    setExpenses((prev) => prev.map((row) => ids.includes(row.id) ? { ...row, is_paid: true } : row));
+    toast.success("Supplier payment recorded");
   };
 
   const loadData = useCallback(async () => {
@@ -2438,9 +2463,9 @@ function FinancialsTab({ ownerId, ownerWalletBalance, totalIncome, onDataChange,
         )}
       </div>
 
-      {/* Expense history / suppliers */}
+      {/* Expense history / suppliers / templates */}
       <div className="flex gap-1 rounded-2xl p-1" style={{ background: "var(--gradient-card)" }}>
-        {(["history", "suppliers"] as const).map((tab) => (
+        {(["history", "suppliers", "templates"] as const).map((tab) => (
           <button
             key={tab}
             type="button"
@@ -2448,12 +2473,75 @@ function FinancialsTab({ ownerId, ownerWalletBalance, totalIncome, onDataChange,
             className={`flex-1 py-2 rounded-xl text-xs font-black transition ${expenseView === tab ? "text-primary-foreground" : "text-muted-foreground"}`}
             style={expenseView === tab ? { background: "var(--gradient-hero)" } : {}}
           >
-            {tab === "history" ? "History" : "Suppliers"}
+            {tab === "history" ? "History" : tab === "suppliers" ? "Suppliers" : "Templates"}
           </button>
         ))}
       </div>
       {expenseView === "suppliers" ? (
         <SupplierBills ownerId={ownerId} expenses={expenses} onMarkPaid={markExpensePaid} />
+      ) : expenseView === "templates" ? (
+        <div className="space-y-2">
+          {loadingTemplates ? (
+            <div className="space-y-2">{[0,1,2].map(i => <div key={i} className="rounded-2xl h-16 bg-muted/30 animate-pulse" />)}</div>
+          ) : poTemplates.length === 0 ? (
+            <p className="text-center text-sm text-muted-foreground py-8">
+              No templates yet. Add stock in bulk and save as a template.
+            </p>
+          ) : (
+            poTemplates.map((tmpl) => {
+              const isOpen = openTemplate === tmpl.id;
+              const totalCost = tmpl.lines.reduce((s, l) => s + (l.batchCost || 0), 0);
+              return (
+                <div key={tmpl.id} className="rounded-2xl border border-border overflow-hidden">
+                  <div className="flex items-center justify-between px-4 py-3 gap-3">
+                    <button
+                      type="button"
+                      className="flex-1 text-left min-w-0"
+                      onClick={() => setOpenTemplate(isOpen ? null : tmpl.id)}
+                    >
+                      <div className="font-black text-sm truncate">{tmpl.name}</div>
+                      {tmpl.supplierName && (
+                        <div className="text-xs text-muted-foreground truncate">{tmpl.supplierName}</div>
+                      )}
+                      <div className="text-xs text-muted-foreground mt-0.5">
+                        {tmpl.lines.length} item{tmpl.lines.length !== 1 ? "s" : ""} · ${(totalCost).toFixed(2)}
+                      </div>
+                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          localStorage.setItem(`pospro-po-seed-${ownerId}`, JSON.stringify({ lines: tmpl.lines, supplierName: tmpl.supplierName }));
+                          navToProducts("/products#po-use");
+                        }}
+                        className="h-8 px-3 rounded-xl text-xs font-black text-primary-foreground active:scale-95 transition"
+                        style={{ background: "var(--gradient-hero)" }}
+                      >
+                        Use
+                      </button>
+                      <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`} />
+                    </div>
+                  </div>
+                  {isOpen && (
+                    <div className="border-t border-border divide-y divide-border/50">
+                      {tmpl.lines.map((line, idx) => (
+                        <div key={idx} className="px-4 py-2 flex items-center justify-between gap-3">
+                          <span className="text-sm font-semibold flex-1 min-w-0 truncate">
+                            {productNames[line.productId] ?? line.productId}
+                          </span>
+                          <div className="flex items-center gap-3 shrink-0 text-xs text-muted-foreground">
+                            <span>×{line.qty}</span>
+                            {line.batchCost > 0 && <span className="font-black text-foreground">${line.batchCost.toFixed(2)}</span>}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
       ) : expenseMonths.length > 0 ? (
         <div className="space-y-2">
           <h3 className="font-black text-sm text-muted-foreground uppercase tracking-wider px-1">Expense History</h3>
