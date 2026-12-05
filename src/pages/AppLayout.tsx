@@ -8,7 +8,7 @@ import { usePushNotifications } from "@/lib/usePushNotifications";
 import { useTranslation } from "@/lib/i18n";
 import { OfflinePageGuard } from "@/components/OfflinePageGuard";
 import { toast } from "sonner";
-import { Loader2, ShoppingCart, User, Package, Wallet, Users, ShieldAlert, Ban, Menu, X, CreditCard, Building2, UserCircle, Receipt, Globe, GitBranch, BarChart3, TrendingDown, ClipboardList, BookOpen, ShieldCheck, LayoutGrid, RotateCcw, Volume2, VolumeX, Printer } from "lucide-react";
+import { Loader2, ShoppingCart, User, Package, Wallet, Users, ShieldAlert, Ban, Menu, X, CreditCard, Building2, UserCircle, Receipt, Globe, GitBranch, BarChart3, TrendingDown, ClipboardList, BookOpen, ShieldCheck, LayoutGrid, RotateCcw, Volume2, VolumeX, Printer, PiggyBank } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { openCashDrawer, type CashDrawerResult } from "@/lib/cashDrawer";
 import { isPrinterConnected } from "@/lib/printerConnection";
@@ -238,6 +238,7 @@ export default function AppLayout() {
         { to: "/wallet",    label: t("wallet", "Wallet"),               icon: Wallet     },
         ...(isOwner ? [{ to: "/cashiers",    label: t("cashiers", "Staff"),           icon: Users        }] : []),
         ...(isOwner ? [{ to: "/summary",  label: t("summary", "Summary"),   icon: BarChart3  }] : []),
+        ...(isOwner ? [{ to: "/my-funds", label: t("my_funds", "My Funds"), icon: PiggyBank  }] : []),
         ...(isOwner ? [{ to: "/stock-check", label: t("stock_check", "Stock Check"), icon: ClipboardList }] : []),
         { to: "/stock-count", label: t("stock_count", "Stock Count"), icon: ClipboardList },
         ...(isOwner ? [{ to: "/billing",  label: t("billing", "Billing"),   icon: CreditCard }] : []),
@@ -257,7 +258,9 @@ export default function AppLayout() {
           {/* Logo */}
           <div className="flex items-center gap-2">
             <div className="flex flex-col leading-tight">
-              <span className="font-black tracking-tight text-sm">P.O.S. Pro</span>
+              <span className="font-black tracking-tight text-sm">
+                P.O.S. Pro <span className="font-semibold text-muted-foreground text-[10px]">v{(import.meta.env.VITE_APP_VERSION as string | undefined) ?? "1.0.0"}</span>
+              </span>
               {profile.username && (
                 <span className="text-[10px] font-medium text-muted-foreground leading-tight truncate max-w-[140px]">{profile.username}</span>
               )}

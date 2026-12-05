@@ -3,8 +3,7 @@
  * Native serialport access for USB printers and cash drawers.
  */
 import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react";
-import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react-swc";
 import tsconfigPaths from "vite-tsconfig-paths";
 import path from "path";
 import fs from "fs";
@@ -16,11 +15,12 @@ const externalSupabasePublishableKey =
 const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, "package.json"), "utf8"));
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), tsconfigPaths()],
+  plugins: [react(), tsconfigPaths()],
   root: ".",
   publicDir: false,
   base: "./",
   build: {
+    target: ["chrome80", "safari13"],
     chunkSizeWarningLimit: 3000,
     rollupOptions: {
       input: path.resolve(__dirname, "index.electron.html"),

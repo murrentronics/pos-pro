@@ -25,6 +25,7 @@ import LanguagePage from "@/pages/LanguagePage";
 import CategoriesPage from "@/pages/CategoriesPage";
 import SwitchBarPage from "@/pages/SwitchBarPage";
 import SummaryPage from "@/pages/SummaryPage";
+import MyFundsPage from "@/pages/MyFundsPage";
 import ManagerPage from "@/pages/ManagerPage";
 import StockCheckPage from "@/pages/StockCheckPage";
 import StockCountPage from "@/pages/StockCountPage";
@@ -101,6 +102,7 @@ function AppWithUpdateCheck() {
             <Route path="categories" element={<CategoriesPage />} />
             <Route path="switch-bar" element={<SwitchBarPage />} />
             <Route path="summary" element={<SummaryPage />} />
+            <Route path="my-funds" element={<MyFundsPage />} />
             <Route path="manager" element={<ManagerPage />} />
             <Route path="stock-check" element={<StockCheckPage />} />
             <Route path="stock-count" element={<StockCountPage />} />

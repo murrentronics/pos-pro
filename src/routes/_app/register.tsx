@@ -609,7 +609,7 @@ function ItemModal({
                             type="button"
                             onClick={() => incOption(baseKey)}
                             className="h-7 w-7 rounded-full flex items-center justify-center font-black text-sm active:scale-90 transition"
-                            style={{ background: "var(--gradient-hero)" }}
+                            style={{ background: "#0284c7", color: "#ffffff" }}
                           >
                             +
                           </button>
@@ -699,7 +699,7 @@ function ItemModal({
                             type="button"
                             onClick={() => incOption(cartKey)}
                             className="h-7 w-7 rounded-full flex items-center justify-center font-black text-sm active:scale-90 transition"
-                            style={{ background: "var(--gradient-hero)" }}
+                            style={{ background: "#0284c7", color: "#ffffff" }}
                           >
                             +
                           </button>
@@ -788,7 +788,7 @@ function ItemModal({
                                 type="button"
                                 onClick={() => incOption(cartKey)}
                                 className="h-7 w-7 rounded-full flex items-center justify-center font-black text-sm active:scale-90 transition"
-                                style={{ background: "var(--gradient-hero)" }}
+                                style={{ background: "#0284c7", color: "#ffffff" }}
                               >
                                 +
                               </button>
@@ -822,7 +822,7 @@ function ItemModal({
                   disabled={baseQty >= stock}
                   onClick={() => setBaseQty((q) => q + 1)}
                   className="h-11 w-11 rounded-full flex items-center justify-center font-black text-xl active:scale-90 transition disabled:opacity-30"
-                  style={{ background: "var(--gradient-hero)" }}
+                  style={{ background: "#0284c7", color: "#ffffff" }}
                 >
                   +
                 </button>
@@ -898,7 +898,7 @@ const ProductGrid = React.memo(function ProductGrid({
   return (
     <>
       <div
-        className="grid grid-cols-4 min-[500px]:grid-cols-5 min-[640px]:grid-cols-6 min-[780px]:grid-cols-7 min-[1100px]:grid-cols-8 gap-2"
+        className="grid grid-cols-3 min-[500px]:grid-cols-4 min-[640px]:grid-cols-5 md:grid-cols-4 lg:grid-cols-5 min-[1100px]:grid-cols-6 xl:grid-cols-7 gap-2"
         onContextMenu={(e) => e.preventDefault()}
       >
         {barOrdered.map((p) => (
@@ -2074,9 +2074,9 @@ export default function RegisterPage() {
 
         {/* ── Category bar ── */}
         <div className="shrink-0 bg-background/95 backdrop-blur border-b border-border">
-          <div className="max-w-2xl lg:max-w-4xl mx-auto px-3 py-2 flex items-center gap-2">
+          <div className="px-3 py-2">
             {/* Mobile: horizontal scroll strip */}
-            <div className="sm:hidden flex gap-1.5 overflow-x-auto scrollbar-none flex-1">
+            <div className="sm:hidden flex gap-1.5 overflow-x-auto scrollbar-none">
               {storeCategories.map((cat) => (
                 <button
                   key={cat.id}
@@ -2093,8 +2093,8 @@ export default function RegisterPage() {
                 </button>
               ))}
             </div>
-            {/* Desktop: wrapping flex */}
-            <div className="hidden sm:flex flex-wrap gap-1.5 flex-1">
+            {/* Tablet / Desktop: full-width wrapping rows */}
+            <div className="hidden sm:flex flex-wrap gap-1.5 w-full">
               {storeCategories.map((cat) => (
                 <button
                   key={cat.id}
@@ -2223,7 +2223,7 @@ export default function RegisterPage() {
                     <div>
                       {barEditMode ? (
                         <div>
-                          <div ref={barEditGridRef} className="grid grid-cols-4 min-[500px]:grid-cols-5 min-[640px]:grid-cols-6 min-[780px]:grid-cols-7 min-[1100px]:grid-cols-8 gap-2" onContextMenu={(e) => e.preventDefault()} style={{ touchAction: "pan-y" }}>
+                          <div ref={barEditGridRef} className="grid grid-cols-3 min-[500px]:grid-cols-4 min-[640px]:grid-cols-5 md:grid-cols-4 lg:grid-cols-5 min-[1100px]:grid-cols-6 xl:grid-cols-7 gap-2" onContextMenu={(e) => e.preventDefault()} style={{ touchAction: "pan-y" }}>
                             {barOrdered.map((p) => {
                               const inCart = cart.find((i) => i.id === p.id);
                               const outOfStock = (p.stock_qty ?? 1) === 0;
@@ -2482,16 +2482,16 @@ export default function RegisterPage() {
                     <p className="text-xs font-bold truncate text-slate-800 mb-1.5">{item.name}</p>
                     <div className="flex items-center justify-between gap-1">
                       <p className="text-[11px] font-black text-slate-700 shrink-0">${(Number(item.price) * item.qty).toFixed(2)}</p>
-                      <div className="flex items-center gap-0.5 shrink-0">
-                        <button onClick={() => dec(item.id)} className="h-6 w-6 rounded-md bg-sky-200 flex items-center justify-center text-slate-700 hover:bg-sky-300 transition">
-                          <Minus className="h-3 w-3" />
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button onClick={() => dec(item.id)} className="h-9 w-9 rounded-lg bg-sky-200 flex items-center justify-center text-slate-700 hover:bg-sky-300 transition active:scale-90">
+                          <Minus className="h-4 w-4" />
                         </button>
-                        <span className="text-xs font-black w-5 text-center text-slate-800">{item.qty}</span>
-                        <button onClick={() => addToCart(item)} className="h-6 w-6 rounded-md flex items-center justify-center transition active:scale-95" style={{ background: "var(--gradient-hero)" }}>
-                          <Plus className="h-3 w-3 text-white" />
+                        <span className="text-sm font-black w-6 text-center text-slate-800">{item.qty}</span>
+                        <button onClick={() => addToCart(item)} className="h-9 w-9 rounded-lg flex items-center justify-center transition active:scale-90" style={{ background: "#0284c7" }}>
+                          <Plus className="h-4 w-4 text-white" />
                         </button>
-                        <button onClick={() => removeItem(item.id)} className="h-6 w-6 rounded-md bg-red-100 flex items-center justify-center text-red-600 hover:bg-red-200 transition active:scale-95 ml-0.5">
-                          <Trash2 className="h-3 w-3" />
+                        <button onClick={() => removeItem(item.id)} className="h-9 w-9 rounded-lg bg-red-100 flex items-center justify-center text-red-600 hover:bg-red-200 transition active:scale-90 ml-0.5">
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
                     </div>
@@ -2844,7 +2844,7 @@ function CashItemActions({
       <button
         onClick={() => onAdd(item)}
         className="h-11 w-11 rounded-full flex items-center justify-center active:scale-90 transition shrink-0"
-        style={{ background: "var(--gradient-hero)" }}
+        style={{ background: "#0284c7" }}
       >
         <Plus className="h-5 w-5 text-white" />
       </button>

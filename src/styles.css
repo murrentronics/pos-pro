@@ -1,41 +1,6 @@
-@import "tailwindcss" source(none);
-@source "../src";
-@import "tw-animate-css";
-
-@custom-variant dark (&:is(.dark *));
-
-@theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-success: var(--success);
-  --color-success-foreground: var(--success-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --gradient-hero: var(--gradient-hero);
-  --gradient-card: var(--gradient-card);
-  --shadow-elegant: var(--shadow-elegant);
-  --shadow-glow: var(--shadow-glow);
-}
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
 :root {
   --radius: 0.875rem;
@@ -47,9 +12,7 @@
   --popover: #ffffff;
   --popover-foreground: #0f172a;
   --primary: #0284c7;
-  --primary: oklch(0.55 0.18 220);
   --primary-foreground: #ffffff;
-  --primary-foreground: oklch(1 0 0);
   --secondary: #e0f2fe;
   --secondary-foreground: #0c4a6e;
   --muted: #f0f9ff;
@@ -65,7 +28,6 @@
   --ring: #0284c7;
 
   --gradient-hero: linear-gradient(135deg, #0099e6 0%, #0047ab 100%);
-  --gradient-hero: linear-gradient(135deg, oklch(0.68 0.18 220) 0%, oklch(0.45 0.20 250) 100%);
   --gradient-card: linear-gradient(160deg, #e0f2fe 0%, #f0f9ff 100%);
   --shadow-elegant: 0 4px 16px -4px rgba(0, 0, 0, 0.12);
   --shadow-glow: 0 0 30px rgba(0, 180, 255, 0.20);
@@ -74,8 +36,8 @@
 .dark { color-scheme: dark; }
 
 @layer base {
-  * { border-color: var(--color-border); }
-  html, body { background-color: var(--color-background); color: var(--color-foreground); }
+  * { border-color: var(--border); }
+  html, body { background-color: var(--background); color: var(--foreground); }
   body {
     font-family: ui-rounded, "SF Pro Rounded", "Inter", system-ui, sans-serif;
     -webkit-tap-highlight-color: transparent;
@@ -133,7 +95,7 @@ select:focus,
 textarea:focus {
   outline: none !important;
   border-color: #00b4ff !important;
-  box-shadow: 0 0 0 2px oklch(0.72 0.18 220 / 0.35) !important;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.35) !important;
 }
 
 input::placeholder,

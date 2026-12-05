@@ -4,8 +4,7 @@
  * Deploy the dist/web folder with `npm run deploy:web` (via cap:sync).
  */
 import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react";
-import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react-swc";
 import tsconfigPaths from "vite-tsconfig-paths";
 import path from "path";
 
@@ -14,10 +13,11 @@ const externalSupabasePublishableKey =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndwdXFkd3JuZGpzd2p6aWVvaW54Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU5MzgzMzYsImV4cCI6MjEwMTUxNDMzNn0.d-uguw1p2gUgqjxf_WhZSvXwQD6AbB-A2pIIZah7nFc";
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), tsconfigPaths()],
+  plugins: [react(), tsconfigPaths()],
   root: ".",
   publicDir: "public-web",
   build: {
+    target: ["chrome80", "safari13"],
     chunkSizeWarningLimit: 3000,
     rollupOptions: {
       input: path.resolve(__dirname, "index.web.html"),

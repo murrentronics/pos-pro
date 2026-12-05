@@ -64,9 +64,9 @@ export function buildCreditBillEscPos(data: ReceiptData): Uint8Array {
   }
 
   cmds.push(hr());
-  cmds.push(moneyRow("Charges", `$${bill.charges.toFixed(2)}`));
-  cmds.push(moneyRow("Payments", `-$${bill.payments.toFixed(2)}`));
   if (bill.cashSales > 0) cmds.push(moneyRow("Cash sales", `$${bill.cashSales.toFixed(2)}`));
+  cmds.push(moneyRow("Credit", `$${bill.charges.toFixed(2)}`));
+  cmds.push(moneyRow("Payments", `-$${bill.payments.toFixed(2)}`));;
   cmds.push(esc(0x1b) + esc(0x45) + esc(0x01));
   cmds.push(moneyRow("Balance Owed", `$${bill.balanceOwed.toFixed(2)}`));
   cmds.push(esc(0x1b) + esc(0x45) + esc(0x00));

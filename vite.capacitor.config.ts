@@ -1,6 +1,5 @@
 import { defineConfig, loadEnv } from "vite";
-import react from "@vitejs/plugin-react";
-import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react-swc";
 import tsconfigPaths from "vite-tsconfig-paths";
 import path from "path";
 
@@ -14,42 +13,43 @@ export default defineConfig(({ mode }) => {
   const appVersion = env.VITE_APP_VERSION ?? "1.0.0";
 
   return {
-  plugins: [react(), tailwindcss(), tsconfigPaths()],
-  root: ".",
-  build: {
-    chunkSizeWarningLimit: 3000,
-    rollupOptions: {
-      input: path.resolve(__dirname, "index.capacitor.html"),
-      output: {
-        manualChunks(id) {
-          if (id.includes("lucide-react")) return "vendor-icons";
-          if (id.includes("node_modules/react-dom") || id.includes("node_modules/react/") || id.includes("node_modules/react-router-dom")) return "vendor-react";
-          if (id.includes("node_modules/@supabase")) return "vendor-supabase";
-          if (id.includes("node_modules/jspdf")) return "vendor-pdf";
-          if (id.includes("node_modules/@radix-ui")) return "vendor-radix";
-          if (id.includes("node_modules/@tanstack")) return "vendor-tanstack";
-          if (id.includes("node_modules/@capacitor")) return "vendor-capacitor";
+    plugins: [react(), tsconfigPaths()],
+    root: ".",
+    build: {
+      target: ["chrome80", "safari13"],
+      chunkSizeWarningLimit: 3000,
+      rollupOptions: {
+        input: path.resolve(__dirname, "index.capacitor.html"),
+        output: {
+          manualChunks(id) {
+            if (id.includes("lucide-react")) return "vendor-icons";
+            if (id.includes("node_modules/react-dom") || id.includes("node_modules/react/") || id.includes("node_modules/react-router-dom")) return "vendor-react";
+            if (id.includes("node_modules/@supabase")) return "vendor-supabase";
+            if (id.includes("node_modules/jspdf")) return "vendor-pdf";
+            if (id.includes("node_modules/@radix-ui")) return "vendor-radix";
+            if (id.includes("node_modules/@tanstack")) return "vendor-tanstack";
+            if (id.includes("node_modules/@capacitor")) return "vendor-capacitor";
+          },
+        },
+        treeshake: {
+          moduleSideEffects: false,
+          propertyReadSideEffects: false,
         },
       },
-      treeshake: {
-        moduleSideEffects: false,
-        propertyReadSideEffects: false,
+      outDir: "dist/client",
+      emptyOutDir: true,
+    },
+    resolve: {
+      alias: {
+        "@": path.resolve(__dirname, "./src"),
       },
     },
-    outDir: "dist/client",
-    emptyOutDir: true,
-  },
-  resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
+    define: {
+      "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(externalSupabaseUrl),
+      "import.meta.env.VITE_SUPABASE_PROJECT_ID": JSON.stringify("wpuqdwrndjswjzieoinx"),
+      "import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY": JSON.stringify(externalSupabasePublishableKey),
+      // Bake the current version into the bundle so the update checker works correctly
+      "import.meta.env.VITE_APP_VERSION": JSON.stringify(appVersion),
     },
-  },
-  define: {
-    "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(externalSupabaseUrl),
-    "import.meta.env.VITE_SUPABASE_PROJECT_ID": JSON.stringify("wpuqdwrndjswjzieoinx"),
-    "import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY": JSON.stringify(externalSupabasePublishableKey),
-    // Bake the current version into the bundle so the update checker works correctly
-    "import.meta.env.VITE_APP_VERSION": JSON.stringify(appVersion),
-  },
   };
 });

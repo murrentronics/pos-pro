@@ -558,20 +558,20 @@ function FullBillPreview({ account, ownerName }: { account: CreditAccount; owner
 
             {/* Balance owed stays the database figure. Charges and payments are shown so a $0 balance is explained by the payment. */}
             <div className="border-t border-dashed border-zinc-400 my-2" />
-            <div className="flex justify-between text-zinc-700">
-              <span>Charges</span>
-              <span>${bill.charges.toFixed(2)}</span>
-            </div>
-            <div className="flex justify-between text-emerald-800">
-              <span>Payments</span>
-              <span>-${bill.payments.toFixed(2)}</span>
-            </div>
             {bill.cashSales > 0 && (
               <div className="flex justify-between text-zinc-500">
                 <span>Cash sales</span>
                 <span>${bill.cashSales.toFixed(2)}</span>
               </div>
             )}
+            <div className="flex justify-between text-zinc-700">
+              <span>Credit</span>
+              <span>${bill.charges.toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between text-emerald-800">
+              <span>Payments</span>
+              <span>-${bill.payments.toFixed(2)}</span>
+            </div>
             <div className="flex justify-between font-black text-zinc-950 mt-1">
               <span>Balance Owed</span>
               <span>${bill.balanceOwed.toFixed(2)}</span>
