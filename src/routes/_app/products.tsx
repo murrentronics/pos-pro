@@ -687,7 +687,7 @@ function StockNumpad({ productId, productName, supplierName: initialSupplier, ow
 }
 
 // ─── Bulk Edit Modal ──────────────────────────────────────────────────────────
-function BulkEditModal({ items, ownerId, storeCategories, onClose, onSaved, seedLines, initialSupplier, askSaveTemplate, onSaveTemplate }: {
+function BulkEditModal({ items, ownerId, storeCategories, onClose, onSaved, seedLines, initialSupplier, askSaveTemplate, onSaveTemplate, skipToPreview }: {
   items: Product[];
   ownerId: string;
   storeCategories: { id: string; name: string }[];
@@ -697,6 +697,7 @@ function BulkEditModal({ items, ownerId, storeCategories, onClose, onSaved, seed
   initialSupplier?: string;
   askSaveTemplate?: boolean;
   onSaveTemplate?: (name: string, supplierName: string, lines: PurchaseOrderLine[]) => Promise<void>;
+  skipToPreview?: boolean;
 }) {
   const { t } = useTranslation();
   // newQty keyed by product id — only items with a value > 0 will be processed
@@ -739,9 +740,13 @@ function BulkEditModal({ items, ownerId, storeCategories, onClose, onSaved, seed
     return Object.fromEntries(entries);
   });
   const [busy, setBusy] = useState(false);
-  const [showPreview, setShowPreview] = useState(false);
+  const [showPreview, setShowPreview] = useState(!!skipToPreview);
   const [showItemPicker, setShowItemPicker] = useState(false);
   const [pickerSelected, setPickerSelected] = useState<Set<string>>(new Set());
+  // Checkboxes on the preview screen — start with all seed items checked
+  const [checkedItems, setCheckedItems] = useState<Set<string>>(() =>
+    new Set((seedLines ?? []).filter((l) => l.qty > 0).map((l) => l.productId))
+  );
   const backToEdit = (e: React.SyntheticEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -912,13 +917,16 @@ function BulkEditModal({ items, ownerId, storeCategories, onClose, onSaved, seed
     return sum + batchTotal;
   }, 0);
 
-  const linesForTemplate = () =>
-    updates.map((p) => ({
+  const linesForTemplate = () => {
+    // In skipToPreview mode, only include checked items in the template
+    const source = skipToPreview ? updates.filter((p) => checkedItems.has(p.id)) : updates;
+    return source.map((p) => ({
       productId: p.id,
       qty: parseInt(newQtys[p.id], 10),
       batchCost: parseFloat(costPrices[p.id] ?? "") || 0,
       sellPrice: parseFloat(sellPrices[p.id] ?? "") || Number(p.price ?? 0),
     }));
+  };
 
   // Template prompt only when the product+qty list changed — ignore cost/price-only diffs.
   const templateListChanged = (() => {
@@ -938,17 +946,22 @@ function BulkEditModal({ items, ownerId, storeCategories, onClose, onSaved, seed
     if (allChanged.length === 0) return;
     setBusy(true);
 
+    // In skipToPreview mode, only process items the user left checked
+    const activeUpdates = skipToPreview ? updates.filter((p) => checkedItems.has(p.id)) : updates;
+    const activePriceOnlyChanges = skipToPreview ? priceOnlyChanges.filter((p) => checkedItems.has(p.id)) : priceOnlyChanges;
+    const activeTotalCost = activeUpdates.reduce((sum, p) => sum + (parseFloat(costPrices[p.id] ?? "") || 0), 0);
+
     const today = new Date().toISOString().split("T")[0];
 
     // Build description — title then one item per line, no total (shown separately)
-    const lines = updates.map((p) => {
+    const lines = activeUpdates.map((p) => {
       const addQty = parseInt(newQtys[p.id], 10);
       const batchTotal = parseFloat(costPrices[p.id] ?? "") || 0;
       const perItem = addQty > 0 ? batchTotal / addQty : 0;
       return `${p.name} ×${addQty} total $${batchTotal.toFixed(2)} ($${perItem.toFixed(2)} each)`;
     });
     const supplier = supplierName.trim();
-    if (opts?.requireSupplier !== false && totalCost > 0 && !supplier) {
+    if (opts?.requireSupplier !== false && activeTotalCost > 0 && !supplier) {
       toast.error("Enter the supplier name for this stock add");
       setBusy(false);
       return;
@@ -959,12 +972,12 @@ function BulkEditModal({ items, ownerId, storeCategories, onClose, onSaved, seed
 
     // Insert one combined expense record (only if there's a cost)
     let expenseId: string | null = null;
-    if (totalCost > 0) {
+    if (activeTotalCost > 0) {
       const { data: expData, error: expErr } = await supabase
         .from("owner_expenses")
         .insert({
           owner_id: ownerId,
-          amount: totalCost,
+          amount: activeTotalCost,
           description,
           expense_date: today,
           supplier_name: supplier,
@@ -979,7 +992,7 @@ function BulkEditModal({ items, ownerId, storeCategories, onClose, onSaved, seed
 
     // Update each product — stock qty + WAC cost_price + any edited sell/units prices
     const patches: { id: string; stock_qty: number; stock_last_expense_id: string | null; cost_price?: number; price?: number; units_per_item?: number; barcode?: string | null; supplier_name?: string | null }[] = [];
-    for (const p of updates) {
+    for (const p of activeUpdates) {
       const addQty = parseInt(newQtys[p.id], 10);
       const newStockTotal = (p.stock_qty ?? 0) + addQty;
       const batchTotalCost = parseFloat(costPrices[p.id] ?? "") || 0;
@@ -1030,7 +1043,7 @@ function BulkEditModal({ items, ownerId, storeCategories, onClose, onSaved, seed
     }
 
     // Also save price-only changes for items where no qty was added
-    for (const p of items.filter((p) => !updates.includes(p))) {
+    for (const p of activePriceOnlyChanges) {
       // Cost price is NOT directly editable here — only updated via WAC when adding qty
       const newSp = parseFloat(sellPrices[p.id] ?? "");
       const newUnits = parseInt(unitsPerItems[p.id] ?? "", 10);
@@ -1521,18 +1534,44 @@ function BulkEditModal({ items, ownerId, storeCategories, onClose, onSaved, seed
     </div>
 
     {/* ── Preview / Confirm modal ── */}
-    {showPreview && (
+    {showPreview && (() => {
+      // In skipToPreview mode, only show items that are in allChanged AND have a checked state
+      // checkedItems gates what gets included in the save
+      const checkedCount = allChanged.filter((p) => checkedItems.has(p.id)).length;
+      const someUnchecked = checkedCount < allChanged.length;
+      // Cost total respects checkboxes
+      const previewTotalCost = updates
+        .filter((p) => checkedItems.has(p.id))
+        .reduce((sum, p) => sum + (parseFloat(costPrices[p.id] ?? "") || 0), 0);
+
+      return (
       <div className="fixed inset-0 z-[80] flex flex-col items-center bg-background">
         <div className="flex flex-col h-full w-full max-w-2xl">
         {/* Header */}
         <div className="flex items-center justify-between px-4 pt-5 pb-3 border-b border-border shrink-0">
           <div>
             <h2 className="text-lg font-black">Confirm Changes</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">{allChanged.length} item{allChanged.length !== 1 ? "s" : ""} will be updated</p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {skipToPreview
+                ? `${checkedCount} of ${allChanged.length} included`
+                : `${allChanged.length} item${allChanged.length !== 1 ? "s" : ""} will be updated`}
+            </p>
           </div>
-          <button type="button" onClick={backToEdit} className="h-9 w-9 rounded-full flex items-center justify-center bg-muted hover:bg-muted/80 transition">
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            {skipToPreview && (
+              <button
+                type="button"
+                onClick={backToEdit}
+                className="h-8 px-3 rounded-xl text-xs font-black text-primary-foreground flex items-center gap-1.5 transition active:scale-95"
+                style={{ background: "var(--gradient-hero)" }}
+              >
+                <span className="text-base leading-none">+</span> Add Items
+              </button>
+            )}
+            <button type="button" onClick={skipToPreview ? onClose : backToEdit} className="h-9 w-9 rounded-full flex items-center justify-center bg-muted hover:bg-muted/80 transition">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         {/* Preview list */}
@@ -1549,9 +1588,31 @@ function BulkEditModal({ items, ownerId, storeCategories, onClose, onSaved, seed
             const newValue = addQty * newCpPerItem;
             const totalQty = (p.stock_qty ?? 0) + addQty;
             const finalCp = totalQty > 0 ? (oldValue + newValue) / totalQty : 0;
+            const isChecked = checkedItems.has(p.id);
             return (
-              <div key={p.id} className="rounded-2xl border border-border p-3 flex items-start gap-3"
+              <div key={p.id}
+                className={`rounded-2xl border p-3 flex items-start gap-3 transition ${isChecked ? "border-border" : "border-border/40 opacity-50"}`}
                 style={{ background: "var(--gradient-card)" }}>
+                {/* Checkbox (only shown in skipToPreview mode) */}
+                {skipToPreview && (
+                  <button
+                    type="button"
+                    onClick={() => setCheckedItems((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(p.id)) next.delete(p.id);
+                      else next.add(p.id);
+                      return next;
+                    })}
+                    className="mt-0.5 h-5 w-5 rounded-md border-2 flex items-center justify-center shrink-0 transition"
+                    style={{
+                      borderColor: isChecked ? "var(--primary)" : "var(--border)",
+                      background: isChecked ? "var(--primary)" : "transparent",
+                    }}
+                    aria-pressed={isChecked}
+                  >
+                    {isChecked && <span className="text-[10px] font-black text-primary-foreground leading-none">✓</span>}
+                  </button>
+                )}
                 {/* Thumbnail */}
                 <div className="h-10 w-10 rounded-xl overflow-hidden border border-border shrink-0 flex items-center justify-center text-lg"
                   style={{ background: "var(--gradient-card)" }}>
@@ -1596,18 +1657,18 @@ function BulkEditModal({ items, ownerId, storeCategories, onClose, onSaved, seed
           })}
 
           {/* Expense total summary */}
-          {totalCost > 0 && (
+          {previewTotalCost > 0 && (
             <div className="rounded-2xl border border-green-500/30 px-4 py-3 flex items-center justify-between mt-2"
               style={{ background: "rgba(34,197,94,0.06)" }}>
               <span className="text-sm font-black text-muted-foreground">Stock expense total</span>
-              <span className="text-lg font-black text-green-700">${totalCost.toFixed(2)}</span>
+              <span className="text-lg font-black text-green-700">${previewTotalCost.toFixed(2)}</span>
             </div>
           )}
         </div>
 
         {/* Action buttons */}
         <div className="px-4 pb-6 pt-3 border-t border-border shrink-0 space-y-3">
-          {!askSaveTemplate && (
+          {(!askSaveTemplate || skipToPreview) && (
             <div>
               <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Supplier Name</label>
               <div className="mt-1">
@@ -1615,7 +1676,24 @@ function BulkEditModal({ items, ownerId, storeCategories, onClose, onSaved, seed
               </div>
             </div>
           )}
-          {totalCost > 0 && (
+
+          {/* Save as new — only shown when user has unchecked some items (subset of original template) */}
+          {skipToPreview && someUnchecked && checkedCount > 0 && (
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                setTemplateName("");
+                setNamingTemplate(true);
+              }}
+              className="w-full h-12 rounded-2xl font-black text-sm border border-border transition active:scale-[0.98]"
+              style={{ background: "var(--gradient-card)" }}
+            >
+              Save as new
+            </button>
+          )}
+
+          {previewTotalCost > 0 && (
             <button
               type="button"
               onClick={() => setMarkUnpaid((v) => !v)}
@@ -1647,7 +1725,7 @@ function BulkEditModal({ items, ownerId, storeCategories, onClose, onSaved, seed
           <div className="flex gap-3">
           <button
             type="button"
-            onClick={backToEdit}
+            onClick={skipToPreview ? onClose : backToEdit}
             className="flex-1 h-12 rounded-2xl font-black text-sm border border-border transition active:scale-[0.98]"
             style={{ background: "rgba(255,255,255,0.04)" }}
           >
@@ -1657,14 +1735,14 @@ function BulkEditModal({ items, ownerId, storeCategories, onClose, onSaved, seed
             type="button"
             onMouseDown={(e) => {
               e.preventDefault();
-              if (askSaveTemplate && templateListChanged) {
+              if (!skipToPreview && askSaveTemplate && templateListChanged) {
                 setTemplateName("");
                 setNamingTemplate(true);
                 return;
               }
               void save();
             }}
-            disabled={busy || savingTemplate || allChanged.length === 0}
+            disabled={busy || savingTemplate || checkedCount === 0}
             className="flex-[2] h-12 rounded-2xl font-black text-sm text-primary-foreground disabled:opacity-40 flex items-center justify-center gap-2 transition active:scale-[0.98]"
             style={{ background: "var(--gradient-hero)" }}
           >
@@ -1674,7 +1752,8 @@ function BulkEditModal({ items, ownerId, storeCategories, onClose, onSaved, seed
         </div>
         </div>{/* end max-w-2xl wrapper */}
       </div>
-    )}
+      );
+    })()}
 
     {namingTemplate && (
       <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/70" onClick={() => { if (!savingTemplate) setNamingTemplate(false); }}>
@@ -1830,7 +1909,7 @@ export default function ProductsPage() {
   const [showBulkEdit, setShowBulkEdit] = useState(false);
   const [showExportConfirm, setShowExportConfirm] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
-  const [bulkSeed, setBulkSeed] = useState<{ lines: PurchaseOrderLine[]; supplierName: string; products?: Product[] } | null>(null);
+  const [bulkSeed, setBulkSeed] = useState<{ lines: PurchaseOrderLine[]; supplierName: string; products?: Product[]; skipToPreview?: boolean } | null>(null);
   const [addChooser, setAddChooser] = useState(false);
   const [poListOpen, setPoListOpen] = useState(false);
   const [poLoading, setPoLoading] = useState(false);
@@ -1846,7 +1925,7 @@ export default function ProductsPage() {
     try {
       const seed = JSON.parse(raw) as { lines: PurchaseOrderLine[]; supplierName: string };
       localStorage.removeItem(`pospro-po-seed-${ownerKey}`);
-      setBulkSeed(seed);
+      setBulkSeed({ ...seed, skipToPreview: true });
       setShowBulkEdit(true);
     } catch { /* ignore */ }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2382,6 +2461,7 @@ export default function ProductsPage() {
           askSaveTemplate
           seedLines={bulkSeed?.lines}
           initialSupplier={bulkSeed?.supplierName}
+          skipToPreview={bulkSeed?.skipToPreview}
           onSaveTemplate={(name, supplier, lines) => savePurchaseOrder(ownerIdForQuery, name, supplier, lines)}
           onClose={() => { setShowBulkEdit(false); setBulkSeed(null); }}
           onSaved={(patches) => {

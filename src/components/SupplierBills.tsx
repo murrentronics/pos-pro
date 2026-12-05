@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { ChevronDown, Loader2, Printer, X } from "lucide-react";
-
+import { ChevronDown, Loader2, Pencil, Printer, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
+import { supabase } from "@/integrations/supabase/client";
 import { downloadPdf } from "@/lib/download";
 import { listSupplierNames } from "@/lib/suppliers";
 import { brandReceipt } from "@/lib/receiptSettings";
@@ -29,6 +29,107 @@ function fmt(n: number): string {
   return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+// Payment record row (green, +$X.XX paid, with download/edit/delete)
+function PaymentRow({ e, ownerId, whenOf }: { e: SupplierExpense; ownerId: string; whenOf: (s: string) => string }) {
+  const amt = Math.abs(Number(e.amount));
+  const [deleting, setDeleting] = useState(false);
+  void ownerId;
+
+  const handleDelete = async () => {
+    if (!confirm("Delete this payment record?")) return;
+    setDeleting(true);
+    await supabase.from("owner_expenses").delete().eq("id", e.id);
+    setDeleting(false);
+  };
+
+  return (
+    <div className="px-4 py-3 flex items-center gap-3" style={{ background: "rgba(21,128,61,0.06)" }}>
+      <div className="flex-1 min-w-0">
+        <div className="text-xs text-muted-foreground">{whenOf(e.created_at)}</div>
+        <div className="text-sm font-black mt-0.5" style={{ color: "#15803d" }}>+${fmt(amt)} paid</div>
+      </div>
+      <div className="flex items-center gap-1.5 shrink-0">
+        {/* Download */}
+        <button type="button" className="h-8 w-8 rounded-full flex items-center justify-center active:scale-90 transition"
+          style={{ background: "rgba(21,128,61,0.15)", color: "#15803d" }}>
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+        </button>
+        {/* Edit */}
+        <button type="button" className="h-8 w-8 rounded-full flex items-center justify-center active:scale-90 transition"
+          style={{ background: "rgba(21,128,61,0.15)", color: "#15803d" }}>
+          <Pencil className="h-3.5 w-3.5" />
+        </button>
+        {/* Delete */}
+        <button type="button" disabled={deleting} onClick={handleDelete}
+          className="h-8 w-8 rounded-full flex items-center justify-center active:scale-90 transition disabled:opacity-50"
+          style={{ background: "rgba(220,38,38,0.15)", color: "#dc2626" }}>
+          {deleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// Purchase bill row (normal or paid, with download/delete)
+function BillRow({ e, ownerId, whenOf }: { e: SupplierExpense; ownerId: string; whenOf: (s: string) => string }) {
+  void ownerId;
+  const amt = Number(e.amount);
+  const reverted = (e.description ?? "").startsWith("Reverted Stock Expense");
+  const descLines = (e.description ?? "").split("\n").filter((l) => !l.startsWith("Supplier:") && l.trim());
+  const itemLines = descLines.slice(1);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDelete = async () => {
+    if (!confirm("Delete this purchase record?")) return;
+    setDeleting(true);
+    await supabase.from("owner_expenses").delete().eq("id", e.id);
+    setDeleting(false);
+  };
+
+  return (
+    <div className="px-4 py-3 flex items-start gap-3">
+      <div className="flex-1 min-w-0">
+        <div className="text-xs text-muted-foreground">{whenOf(e.created_at)}</div>
+        <div className="text-sm font-black mt-0.5">${fmt(amt)}</div>
+        {itemLines.length > 0 && (
+          <div className="mt-1 space-y-0.5">
+            {itemLines.map((line, li) => {
+              const eqIdx = line.lastIndexOf(" = ");
+              const left = eqIdx !== -1 ? line.slice(0, eqIdx).trim() : line.trim();
+              const right = eqIdx !== -1 ? line.slice(eqIdx + 3).trim() : null;
+              if (!left || left.startsWith("[Cashier:")) return null;
+              return (
+                <div key={li} className="flex items-center justify-between gap-2">
+                  <span className="text-xs text-muted-foreground flex-1 truncate">{left}</span>
+                  {right && <span className="text-xs font-black shrink-0">{right}</span>}
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {reverted && <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-muted text-muted-foreground">Revert</span>}
+      </div>
+      <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
+        {/* Download */}
+        <button type="button" className="h-8 w-8 rounded-full flex items-center justify-center active:scale-90 transition"
+          style={{ background: "rgba(37,99,235,0.12)", color: "#1d4ed8" }}>
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+        </button>
+        {/* Delete */}
+        <button type="button" disabled={deleting} onClick={handleDelete}
+          className="h-8 w-8 rounded-full flex items-center justify-center active:scale-90 transition disabled:opacity-50"
+          style={{ background: "rgba(220,38,38,0.15)", color: "#dc2626" }}>
+          {deleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function SupplierBills({
   ownerId,
   expenses,
@@ -43,8 +144,11 @@ export function SupplierBills({
   const [directory, setDirectory] = useState<string[]>([]);
   const [openSupplier, setOpenSupplier] = useState<string | null>(null);
   const [billTab, setBillTab] = useState<"unpaid" | "paid">("unpaid");
+  const [showPayInput, setShowPayInput] = useState(false);
+  const [payAmount, setPayAmount] = useState("");
   const [paying, setPaying] = useState(false);
   const [showPrint, setShowPrint] = useState(false);
+  const payInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!ownerId) return;
@@ -68,12 +172,20 @@ export function SupplierBills({
     ? expenses.filter((e) => (e.supplier_name ?? "").trim().toLowerCase() === openSupplier.trim().toLowerCase())
     : [];
   const records = supplierExpenses.slice().sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const spent = records.reduce((s, e) => s + Number(e.amount), 0);
-  const unpaidRecords = records.filter((e) => e.is_paid === false && !((e.description ?? "").startsWith("Reverted Stock Expense")));
-  const paidRecords = records.filter((e) => e.is_paid !== false || (e.description ?? "").startsWith("Reverted Stock Expense"));
+  const spent = records.filter(e => Number(e.amount) > 0).reduce((s, e) => s + Number(e.amount), 0);
+  // Payment records = negative amount rows with "Supplier Payment" description
+  const paymentRecords = records.filter(e => Number(e.amount) < 0 || (e.description ?? "").startsWith("Supplier Payment"));
+  const purchaseRecords = records.filter(e => !(e.description ?? "").startsWith("Supplier Payment"));
+  const unpaidRecords = purchaseRecords.filter(
+    (e) => e.is_paid === false && !((e.description ?? "").startsWith("Reverted Stock Expense"))
+  );
+  const paidRecords = purchaseRecords.filter(
+    (e) => e.is_paid !== false || (e.description ?? "").startsWith("Reverted Stock Expense")
+  );
   const totalOwed = unpaidRecords.reduce((s, e) => s + Number(e.amount), 0);
+  const totalPaid = Math.abs(paymentRecords.reduce((s, e) => s + Number(e.amount), 0));
 
-  const statementRows = records.map((e) => ({
+  const statementRows = purchaseRecords.map((e) => ({
     when: whenOf(e.created_at),
     note: (e.description ?? "").split("\n").filter((line) => !line.startsWith("Supplier:")).join(" ").slice(0, 48),
     amount: Number(e.amount),
@@ -81,12 +193,50 @@ export function SupplierBills({
     reverted: (e.description ?? "").startsWith("Reverted Stock Expense"),
   }));
 
-  const handlePayAll = async () => {
-    if (!openSupplier || unpaidRecords.length === 0) return;
+  // Pay: marks oldest-first unpaid bills up to the entered amount, inserts a payment record
+  const handlePay = async () => {
+    const entered = parseFloat(payAmount);
+    if (isNaN(entered) || entered <= 0) { toast.error("Enter a valid amount"); return; }
+    if (entered > totalOwed + 0.001) { toast.error(`Max payable is $${fmt(totalOwed)}`); return; }
+
     setPaying(true);
-    const ids = unpaidRecords.map((e) => e.id);
-    onMarkPaid(ids);
+    // Sort unpaid oldest first
+    const oldest = [...unpaidRecords].sort((a, b) => a.created_at.localeCompare(b.created_at));
+    let remaining = entered;
+    const toMarkPaid: string[] = [];
+
+    for (const e of oldest) {
+      if (remaining <= 0) break;
+      const amt = Number(e.amount);
+      if (amt <= remaining + 0.001) {
+        toMarkPaid.push(e.id);
+        remaining -= amt;
+      }
+    }
+
+    if (toMarkPaid.length === 0) {
+      toast.error(`Amount entered doesn't cover any single bill fully. Minimum: $${fmt(Number(oldest[0]?.amount ?? 0))}`);
+      setPaying(false);
+      return;
+    }
+
+    // Insert a payment record so it shows in the Paid tab
+    const paidAmt = entered - Math.max(0, remaining);
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Port_of_Spain" });
+    await supabase.from("owner_expenses").insert({
+      owner_id: ownerId,
+      amount: -paidAmt,          // negative = payment/credit
+      description: `Supplier Payment\n${openSupplier}`,
+      expense_date: today,
+      supplier_name: openSupplier,
+      is_paid: true,
+    });
+
+    onMarkPaid(toMarkPaid);
+    setPayAmount("");
+    setShowPayInput(false);
     setPaying(false);
+    toast.success(`$${fmt(paidAmt)} payment recorded`);
   };
 
   return (
@@ -100,9 +250,12 @@ export function SupplierBills({
           );
           const nameOwed = Math.max(
             0,
-            bills.reduce((s, e) => (e.is_paid === false && !(e.description ?? "").startsWith("Reverted") ? s + Number(e.amount) : s), 0),
+            bills.reduce((s, e) => (
+              e.is_paid === false && !(e.description ?? "").startsWith("Reverted") && !(e.description ?? "").startsWith("Supplier Payment") ? s + Number(e.amount) : s
+            ), 0),
           );
           const open = openSupplier?.toLowerCase() === name.toLowerCase();
+
           return (
             <div key={name} className="rounded-2xl border border-border overflow-hidden">
               {/* Supplier header row */}
@@ -110,6 +263,8 @@ export function SupplierBills({
                 type="button"
                 onClick={() => {
                   setShowPrint(false);
+                  setShowPayInput(false);
+                  setPayAmount("");
                   setBillTab("unpaid");
                   setOpenSupplier((cur) => (cur?.toLowerCase() === name.toLowerCase() ? null : name));
                 }}
@@ -132,39 +287,78 @@ export function SupplierBills({
               </button>
 
               {open && (
-                <div className="border-t border-border space-y-0">
+                <div className="border-t border-border">
                   {/* Totals row */}
                   <div className="px-4 pt-3 pb-2 grid grid-cols-3 gap-2">
                     <div className="rounded-xl bg-muted px-3 py-2">
                       <p className="text-[10px] font-black uppercase text-muted-foreground">Total Purchased</p>
-                      <p className="text-base font-black">${fmt(spent)}</p>
+                      <p className="text-sm font-black">${fmt(spent)}</p>
                     </div>
                     <div className="rounded-xl bg-muted px-3 py-2">
                       <p className="text-[10px] font-black uppercase text-muted-foreground">Total Paid</p>
-                      <p className="text-base font-black text-green-700">${fmt(spent - totalOwed)}</p>
+                      <p className="text-sm font-black text-green-700">${fmt(totalPaid)}</p>
                     </div>
                     <div className="rounded-xl bg-muted px-3 py-2">
                       <p className="text-[10px] font-black uppercase text-muted-foreground">Balance Owed</p>
-                      <p className="text-base font-black text-red-700">${fmt(totalOwed)}</p>
+                      <p className="text-sm font-black text-red-700">${fmt(totalOwed)}</p>
                     </div>
                   </div>
 
-                  {/* Pay button — only when there's a balance */}
+                  {/* Pay button / Pay input row */}
                   {totalOwed > 0 && (
                     <div className="px-4 pb-3">
-                      <button
-                        type="button"
-                        disabled={paying}
-                        onClick={handlePayAll}
-                        className="w-full h-11 rounded-2xl font-black text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition disabled:opacity-50"
-                        style={{ background: "var(--gradient-hero)", color: "var(--primary-foreground)" }}
-                      >
-                        {paying ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <>✓ Pay ${fmt(totalOwed)}</>
-                        )}
-                      </button>
+                      {!showPayInput ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowPayInput(true);
+                            setPayAmount("");
+                            setTimeout(() => payInputRef.current?.focus(), 50);
+                          }}
+                          className="w-full h-11 rounded-2xl font-black text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition"
+                          style={{ background: "var(--gradient-hero)", color: "var(--primary-foreground)" }}
+                        >
+                          💳 Pay
+                        </button>
+                      ) : (
+                        <div className="flex items-center gap-2 rounded-2xl border border-border overflow-hidden px-3"
+                          style={{ background: "var(--card)", height: "44px" }}>
+                          {/* Calculator icon */}
+                          <span className="text-muted-foreground shrink-0">🖩</span>
+                          {/* Amount input */}
+                          <input
+                            ref={payInputRef}
+                            type="number"
+                            inputMode="decimal"
+                            min="0"
+                            step="0.01"
+                            value={payAmount}
+                            onChange={(e) => setPayAmount(e.target.value)}
+                            placeholder={`Max $${fmt(totalOwed)}`}
+                            className="flex-1 bg-transparent text-sm font-black outline-none min-w-0"
+                            style={{ border: "none" }}
+                            onKeyDown={(e) => { if (e.key === "Enter") void handlePay(); }}
+                          />
+                          {/* Pay confirm button */}
+                          <button
+                            type="button"
+                            disabled={paying}
+                            onClick={() => void handlePay()}
+                            className="h-8 px-4 rounded-xl font-black text-xs text-primary-foreground shrink-0 active:scale-95 transition disabled:opacity-50"
+                            style={{ background: "var(--gradient-hero)" }}
+                          >
+                            {paying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Pay"}
+                          </button>
+                          {/* Cancel */}
+                          <button
+                            type="button"
+                            onClick={() => { setShowPayInput(false); setPayAmount(""); }}
+                            className="h-7 w-7 rounded-full flex items-center justify-center bg-muted shrink-0 active:scale-90 transition"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -185,58 +379,42 @@ export function SupplierBills({
                         className={`flex-1 py-1.5 rounded-lg text-xs font-black transition ${billTab === "paid" ? "text-primary-foreground" : "text-muted-foreground"}`}
                         style={billTab === "paid" ? { background: "var(--gradient-hero)" } : {}}
                       >
-                        Paid ({paidRecords.length})
+                        Paid ({paidRecords.length + paymentRecords.length})
                       </button>
                     </div>
                   </div>
 
                   {/* Bill rows */}
-                  {(billTab === "unpaid" ? unpaidRecords : paidRecords).length === 0 ? (
-                    <p className="text-center text-xs text-muted-foreground py-4 pb-5">
-                      {billTab === "unpaid" ? "No unpaid purchases." : "No paid purchases yet."}
-                    </p>
+                  {billTab === "unpaid" ? (
+                    unpaidRecords.length === 0 ? (
+                      <p className="text-center text-xs text-muted-foreground py-4 pb-5">No unpaid purchases.</p>
+                    ) : (
+                      <div className="divide-y divide-border/50">
+                        {unpaidRecords.map((e) => (
+                          <BillRow key={e.id} e={e} ownerId={ownerId} whenOf={whenOf} />
+                        ))}
+                      </div>
+                    )
                   ) : (
-                    <div className="divide-y divide-border/50">
-                      {(billTab === "unpaid" ? unpaidRecords : paidRecords).map((e) => {
-                        const reverted = (e.description ?? "").startsWith("Reverted Stock Expense");
-                        const descLines = (e.description ?? "").split("\n").filter((l) => !l.startsWith("Supplier:") && l.trim());
-                        const title = descLines[0] ?? "Purchase";
-                        const itemLines = descLines.slice(1);
-                        return (
-                          <div key={e.id} className="px-4 py-3">
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="min-w-0 flex-1">
-                                <div className="text-xs text-muted-foreground">{whenOf(e.created_at)}</div>
-                                <div className="text-sm font-black mt-0.5">${fmt(Number(e.amount))}</div>
-                                {itemLines.length > 0 && (
-                                  <div className="mt-1 space-y-0.5">
-                                    {itemLines.map((line, li) => {
-                                      const eqIdx = line.lastIndexOf(" = ");
-                                      const left = eqIdx !== -1 ? line.slice(0, eqIdx).trim() : line.trim();
-                                      const right = eqIdx !== -1 ? line.slice(eqIdx + 3).trim() : null;
-                                      if (!left || left.startsWith("[Cashier:")) return null;
-                                      return (
-                                        <div key={li} className="flex items-center justify-between gap-2">
-                                          <span className="text-xs text-muted-foreground flex-1 truncate">{left}</span>
-                                          {right && <span className="text-xs font-black shrink-0 text-foreground">{right}</span>}
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-                                )}
-                              </div>
-                              {reverted && (
-                                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-muted text-muted-foreground shrink-0">Revert</span>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                    // Paid tab: payment records first (green), then paid purchase rows
+                    paymentRecords.length === 0 && paidRecords.length === 0 ? (
+                      <p className="text-center text-xs text-muted-foreground py-4 pb-5">No paid purchases yet.</p>
+                    ) : (
+                      <div className="divide-y divide-border/50">
+                        {/* Payment entries — green */}
+                        {paymentRecords.map((e) => (
+                          <PaymentRow key={e.id} e={e} ownerId={ownerId} whenOf={whenOf} />
+                        ))}
+                        {/* Original purchase bills */}
+                        {paidRecords.map((e) => (
+                          <BillRow key={e.id} e={e} ownerId={ownerId} whenOf={whenOf} />
+                        ))}
+                      </div>
+                    )
                   )}
 
-                  {/* Print button */}
-                  <div className="px-4 py-3 border-t border-border flex items-center justify-between">
+                  {/* Statement button */}
+                  <div className="px-4 py-3 border-t border-border">
                     <button
                       type="button"
                       onClick={() => setShowPrint(true)}
