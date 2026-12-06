@@ -1,6 +1,6 @@
 {
   "name": "pos-pro",
-  "version": "1.1.138",
+  "version": "1.1.139",
   "private": true,
   "sideEffects": false,
   "type": "module",
@@ -24,8 +24,9 @@
     "publish:release": "node scripts/publish-release.cjs",
     "git:release": "node scripts/git-release-commit.cjs",
     "deploy:web": "npx wrangler pages deploy dist/web --project-name=pospro-web --commit-dirty=true",
-    "cap:sync": "node scripts/bump-version.cjs && npm run build:android && node scripts/cap-sync.cjs && npm run electron:build:win && npm run prepare:downloads && npm run git:release && npm run publish:release && npm run build:web && npm run deploy:web",
-    "cap:finish": "npm run electron:build:win && npm run prepare:downloads && npm run git:release && npm run publish:release && npm run build:web && npm run deploy:web",
+    "copy:web": "node scripts/copy-client-to-web.cjs",
+    "cap:sync": "node scripts/bump-version.cjs && npm run build:android && node scripts/cap-sync.cjs && npm run electron:build:win && npm run prepare:downloads && npm run publish:release && npm run copy:web && npm run deploy:web && npm run git:release",
+    "cap:finish": "npm run electron:build:win && npm run prepare:downloads && npm run publish:release && npm run copy:web && npm run deploy:web && npm run git:release",
     "cap:open": "npx cap open android",
     "android": "npm run cap:sync && npm run cap:open"
   },

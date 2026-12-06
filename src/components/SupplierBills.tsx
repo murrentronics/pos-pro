@@ -413,18 +413,6 @@ export function SupplierBills({
                     )
                   )}
 
-                  {/* Statement button */}
-                  <div className="px-4 py-3 border-t border-border">
-                    <button
-                      type="button"
-                      onClick={() => setShowPrint(true)}
-                      disabled={records.length === 0}
-                      className="h-8 px-3 rounded-xl text-[11px] font-black uppercase flex items-center gap-1 disabled:opacity-40"
-                      style={{ background: "var(--gradient-hero)", color: "var(--primary-foreground)" }}
-                    >
-                      <Printer className="h-3.5 w-3.5" /> Statement
-                    </button>
-                  </div>
                 </div>
               )}
             </div>
